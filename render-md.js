@@ -1,4 +1,5 @@
 const ICONS = {
+  'copy': '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   'check': '<path d="M20 6 9 17l-5-5"/>',
   'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   'trash-2': '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
@@ -43,11 +44,12 @@ let tocItems = [];
 
   const { pat = '' } = await chrome.storage.sync.get(['pat']);
 
-  let markdown, commitId = null;
+  let markdown, commitId = null, baseCommitId = null;
   try {
     const result = await fetchAzureFile(params, pat);
     markdown = result.text;
     commitId = result.commitId;
+    baseCommitId = result.baseCommitId;
   } catch (err) {
     statusEl.className = 'error';
     statusEl.textContent = `Failed to fetch file: ${err.message}`;
@@ -63,8 +65,10 @@ let tocItems = [];
   rewriteLinks(contentEl, org, project, repo, filePath, prId, branch);
   await renderMermaidBlocks(contentEl);
   renderPlantUMLBlocks(contentEl);
+  addCopyButtons(contentEl);
   document.getElementById('source').textContent = markdown;
   initViewToggle();
+  if (prId) initDiffView({ params, pat, baseCommitId, markdown, contentEl });
   initLineToggle();
   initThemeToggle();
   initToc(contentEl);
@@ -110,6 +114,7 @@ function initViewToggle() {
   const btns = document.querySelectorAll('#viewToggle button');
   btns.forEach(b => b.addEventListener('click', () => {
     document.body.classList.toggle('view-source', b.dataset.view === 'source');
+    document.body.classList.toggle('view-diff', b.dataset.view === 'diff');
     btns.forEach(x => x.classList.toggle('on', x === b));
   }));
 }
@@ -856,6 +861,28 @@ async function renderMermaidBlocks(container) {
     } catch {
       // Leave the original code block intact on render failure
     }
+  }
+}
+
+// Wraps each remaining code block in a container with a copy-to-clipboard button.
+function addCopyButtons(container) {
+  for (const pre of container.querySelectorAll('pre')) {
+    if (pre.parentElement.classList.contains('md-code')) continue;
+    const wrap = document.createElement('div');
+    wrap.className = 'md-code';
+    pre.replaceWith(wrap);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'md-copy';
+    btn.title = btn.ariaLabel = 'Copy code';
+    btn.innerHTML = icon('copy');
+    btn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(pre.textContent.replace(/\n$/, '')); } catch { return; }
+      btn.innerHTML = icon('check');
+      btn.classList.add('done');
+      setTimeout(() => { btn.innerHTML = icon('copy'); btn.classList.remove('done'); }, 1500);
+    });
+    wrap.append(pre, btn);
   }
 }
 

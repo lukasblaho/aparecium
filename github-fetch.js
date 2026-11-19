@@ -47,6 +47,7 @@ async function fetchGitHubFile(params) {
 
   let fullName = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
   let commitId = null;
+  let baseCommitId = null;
 
   if (prId) {
     // Pin to the PR head commit (which may live in a fork).
@@ -58,6 +59,7 @@ async function fetchGitHubFile(params) {
     const pr = await prResp.json();
     ref = pr.head.sha;
     commitId = pr.head.sha;
+    baseCommitId = pr.base.sha;
     if (pr.head.repo?.full_name) fullName = pr.head.repo.full_name.split('/').map(encodeURIComponent).join('/');
   }
 
@@ -70,7 +72,23 @@ async function fetchGitHubFile(params) {
   if (!resp.ok) {
     throw new Error(`HTTP ${resp.status} ${resp.statusText}${ghHint(resp.status, !!ghToken)}\nFetched: ${apiUrl}`);
   }
-  return { text: await resp.text(), apiUrl, commitId };
+  return { text: await resp.text(), apiUrl, commitId, baseCommitId };
+}
+
+// The file at the PR's base commit, for diffing; null when absent there.
+async function fetchGitHubBaseFile(params, baseSha) {
+  if (!baseSha) return null;
+  const { ghToken = '' } = await chrome.storage.sync.get(['ghToken']);
+  const auth = ghToken ? { Authorization: `Bearer ${ghToken}` } : {};
+  const fullName = `${encodeURIComponent(params.get('org'))}/${encodeURIComponent(params.get('repo'))}`;
+  const path = params.get('path');
+  const apiUrl = ghToken
+    ? `${GITHUB_API}/repos/${fullName}/contents/${ghEncodePath(path)}?ref=${encodeURIComponent(baseSha)}`
+    : `https://raw.githubusercontent.com/${fullName}/${baseSha}/${ghEncodePath(path)}`;
+  const resp = await fetch(apiUrl, ghToken ? { headers: { Accept: 'application/vnd.github.raw+json', ...auth } } : {});
+  if (resp.status === 404) return null;
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}${ghHint(resp.status, !!ghToken)}`);
+  return resp.text();
 }
 
 function ghHint(status, hasToken) {

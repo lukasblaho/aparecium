@@ -19,6 +19,7 @@ async function fetchAzureFile(params, pat) {
   // Resolve source branch: PR takes priority, then explicit branch param
   let versionParam = '';
   let commitId = null;
+  let baseCommitId = null;
   if (prId) {
     const prApiUrl = `${base}/_apis/git/pullrequests/${prId}?api-version=7.1`;
     const prResp = await fetch(prApiUrl, { headers });
@@ -29,6 +30,7 @@ async function fetchAzureFile(params, pat) {
     // sourceRefName is like "refs/heads/feature/my-branch" → strip prefix
     const refName = prData.sourceRefName?.replace(/^refs\/heads\//, '') ?? '';
     commitId = prData.lastMergeSourceCommit?.commitId ?? null;
+    baseCommitId = prData.lastMergeTargetCommit?.commitId ?? null;
     if (commitId) {
       // Pin to the exact commit so rendered line numbers match what comments anchor to
       versionParam = `&versionDescriptor.version=${commitId}&versionDescriptor.versionType=commit`;
@@ -53,5 +55,22 @@ async function fetchAzureFile(params, pat) {
         : '';
     throw new Error(`HTTP ${resp.status} ${resp.statusText}${hint}`);
   }
-  return { text: await resp.text(), apiUrl, commitId };
+  return { text: await resp.text(), apiUrl, commitId, baseCommitId };
+}
+
+// Fetches the file as it was on the PR's target side, for diffing. Returns null
+// when it doesn't exist there (new file, or renamed in the PR).
+async function fetchAzureBaseFile(params, pat, baseCommitId) {
+  if (typeof isGitHubParams === 'function' && isGitHubParams(params)) return fetchGitHubBaseFile(params, baseCommitId);
+  if (!baseCommitId) return null;
+  const headers = pat ? { 'Authorization': 'Basic ' + btoa(':' + pat) } : {};
+  const apiUrl =
+    `https://dev.azure.com/${encodeURIComponent(params.get('org'))}/${encodeURIComponent(params.get('project'))}` +
+    `/_apis/git/repositories/${encodeURIComponent(params.get('repo'))}/items` +
+    `?path=${encodeURIComponent(params.get('path'))}&$format=text&api-version=7.1` +
+    `&versionDescriptor.version=${baseCommitId}&versionDescriptor.versionType=commit`;
+  const resp = await fetch(apiUrl, { headers });
+  if (resp.status === 404) return null;
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+  return resp.text();
 }
