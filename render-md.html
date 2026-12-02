@@ -210,6 +210,15 @@
     .md-avatar { width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; flex: none; }
     .md-author { font-size: 13.5px; font-weight: 600; color: var(--ink); }
     .md-when { font-size: 12px; color: var(--ink3); }
+    .md-composer { position: relative; }
+    .md-mention { color: var(--accent); font-weight: 600; background: var(--accent-soft); border-radius: 4px; padding: 0 3px; }
+    .md-mention-menu { position: absolute; left: 12px; right: 12px; bottom: 56px; z-index: 30; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px var(--shadow); padding: 4px; display: flex; flex-direction: column; max-height: 240px; overflow: auto; }
+    .md-mention-menu[hidden] { display: none; }
+    .md-mention-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; background: none; border-radius: 6px; color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+    .md-mention-item small { color: var(--ink3); margin-left: auto; font-size: 12px; }
+    .md-mention-item.active, .md-mention-item:hover { background: var(--accent-soft); }
+    .md-comment-head .md-icon-btn { opacity: 0; }
+    .md-comment:hover .md-comment-head .md-icon-btn, .md-comment-head .md-icon-btn:focus { opacity: 1; }
     .md-comment-body { padding-left: 34px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
     .md-btn { font: inherit; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
     .md-btn.small { font-size: 12px; padding: 4px 10px; border-radius: 8px; }

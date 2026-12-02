@@ -100,3 +100,30 @@ async function getCurrentUserId(org, pat) {
     return d?.authenticatedUser?.id || null;
   } catch { return null; }
 }
+
+async function updateComment(org, project, repo, prId, threadId, commentId, content, pat) {
+  const c = await adoRequest(`${prThreadsBase(org, project, repo, prId)}/${threadId}/comments/${commentId}?api-version=7.1`, pat, 'PATCH', { content });
+  return { content: c?.content ?? content, date: c?.lastUpdatedDate || c?.publishedDate };
+}
+
+// People already involved in the PR (author + reviewers): [{ id, name, unique }]
+async function listPrParticipants(org, project, repo, prId, pat) {
+  try {
+    const base = prThreadsBase(org, project, repo, prId).replace(/\/threads$/, '');
+    const pr = await adoRequest(`${base}?api-version=7.1`, pat, 'GET');
+    return [pr.createdBy, ...(pr.reviewers || [])]
+      .filter(u => u && u.id && !u.isContainer)
+      .map(u => ({ id: u.id, name: u.displayName, unique: u.uniqueName || '' }));
+  } catch { return []; }
+}
+
+// Best effort org-wide user search for @mentions.
+async function searchUsers(org, query, pat) {
+  try {
+    const d = await adoRequest(`https://vssps.dev.azure.com/${encodeURIComponent(org)}/_apis/identities?searchFilter=General&filterValue=${encodeURIComponent(query)}&queryMembership=None&api-version=7.1`, pat, 'GET');
+    return (d?.value || [])
+      .filter(u => u.id && u.isActive !== false && !u.isContainer)
+      .slice(0, 8)
+      .map(u => ({ id: u.id, name: u.providerDisplayName || u.customDisplayName, unique: u.properties?.Mail?.$value || u.properties?.Account?.$value || '' }));
+  } catch { return []; }
+}

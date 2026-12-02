@@ -1,5 +1,7 @@
 # Aparecium
 
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/pfpkinglncdgldmjnealacfoammkhhak?label=Chrome%20Web%20Store)](https://chromewebstore.google.com/detail/pfpkinglncdgldmjnealacfoammkhhak) [![Users](https://img.shields.io/chrome-web-store/users/pfpkinglncdgldmjnealacfoammkhhak)](https://chromewebstore.google.com/detail/pfpkinglncdgldmjnealacfoammkhhak)
+
 A Chrome extension that renders **Markdown**, **PlantUML**, **OpenAPI**, and **GraphQL schema** files directly in the browser when viewing them in Azure DevOps (dev.azure.com) or GitHub (github.com) — and, for GraphQL schemas, also on raw files served by any site.
 
 On open Pull Requests you can also add, read, reply to and resolve review comments right from the rendered Markdown.
@@ -23,30 +25,11 @@ On open Pull Requests you can also add, read, reply to and resolve review commen
 
 ## Installation
 
-> Chrome does not allow installing extensions from arbitrary URLs, so you need to load it manually as an **unpacked extension**. This takes about 2 minutes.
+Install **[Aparecium from the Chrome Web Store](https://chromewebstore.google.com/detail/pfpkinglncdgldmjnealacfoammkhhak)**. Updates are installed automatically.
 
-### 1. Get the code
+Want to run it from source instead? See [Development](#development).
 
-**Option A — Clone with Git:**
-```bash
-git clone https://github.com/lukasblaho/aparecium.git
-```
-
-**Option B — Download ZIP:**
-1. Go to the repository on GitHub
-2. Click **Code → Download ZIP**
-3. Unzip the downloaded file
-
-### 2. Load in Chrome
-
-1. Open Chrome and navigate to `chrome://extensions`
-2. Enable **Developer mode** (toggle in the top-right corner)
-3. Click **Load unpacked**
-4. Select the `aparecium` folder (the one containing `manifest.json`)
-
-The Aparecium icon (a glowing magic wand) will appear in your toolbar.
-
-### 3. Configure your token (for private repositories)
+### Configure your token (for private repositories)
 
 1. Click the extension icon in the toolbar
 2. Paste your Azure DevOps **Personal Access Token** (and/or a GitHub token, see [Usage](#usage))
@@ -56,7 +39,7 @@ To create a PAT in Azure DevOps:
 - Go to `dev.azure.com` → User Settings → Personal access tokens
 - Create a token with **Code (read)** scope (use **Code (read & write)** to post PR comments)
 
-### 4. (Optional) Restrict which domains can trigger raw GraphQL detection
+### (Optional) Restrict which domains can trigger raw GraphQL detection
 
 Since raw `.graphql`/`.gql` file detection works on **any** site (not just
 Azure DevOps), you can restrict it to specific domains via the extension
@@ -96,16 +79,23 @@ Comments are posted to Azure DevOps as you (via your PAT), so the token must hav
 
 GraphQL Voyager needs to spin up a Web Worker (for its graph-layout engine) using a `blob:` URL, which Chrome's regular extension-page CSP forbids outright. To work around this, the Voyager UI is rendered inside a Chrome **sandboxed page** (`voyager-sandbox.html`), which is allowed a more permissive CSP for exactly this use case. The outer render tab (`render-graphql.html`) fetches the raw schema text, converts it to introspection JSON using a vendored copy of `graphql-js`, and hands it off to the sandboxed iframe via `postMessage`. Everything — Voyager's UI bundle and the GraphQL parser — is vendored locally in `lib/`; no schema content or introspection data is sent to any external server.
 
-## Keeping it up to date
+## Development
 
-Since this is loaded as an unpacked extension, updates are not automatic.
+To work on the extension, load it as an unpacked extension:
 
-```bash
-cd aparecium
-git pull
-```
+1. Clone the repo: `git clone https://github.com/lukasblaho/aparecium.git`
+2. Open `chrome://extensions` and enable **Developer mode** (top-right toggle)
+3. Click **Load unpacked** and select the `aparecium` folder (the one containing `manifest.json`)
 
-Then go to `chrome://extensions` and click the **refresh icon** on the extension card.
+If you also have the Web Store version installed, disable it while developing so the two don't both act on the same pages.
+
+After you change the code, click the **refresh icon** on the extension card and reload the page you're testing on.
+
+### Releasing
+
+1. Bump `version` in `manifest.json` and update `CHANGELOG.md`, then commit
+2. Run `scripts/release.sh` (or `scripts/release.sh --tag` to also create and push a `v<version>` tag). This builds `dist/aparecium-<version>.zip`
+3. Upload the zip in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
 
 ## Privacy note
 

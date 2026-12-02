@@ -2,6 +2,7 @@ const ICONS = {
   'copy': '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   'check': '<path d="M20 6 9 17l-5-5"/>',
   'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  'pencil': '<path d="M17 3a2.85 2.85 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
   'trash-2': '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
   'send': '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
@@ -565,7 +566,30 @@ function initComments(ctx) {
   let ownId = null; // resolved lazily; null => offer delete on every comment (server enforces)
   getCurrentUserId(ctx.org, ctx.pat).then(id => { ownId = id; });
 
-  function commentEl(c) {
+  // Known people for @mentions: id -> { id, name, unique }
+  const users = new Map();
+  const addUsers = list => list.forEach(u => { if (u.id && u.name && !users.has(u.id)) users.set(u.id, u); });
+  listPrParticipants(ctx.org, ctx.project, ctx.repo, ctx.prId, ctx.pat).then(addUsers);
+  const GUID_MENTION = /@<([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>/gi;
+  // Stored `@<guid>` -> editable `@Name`
+  const toEditable = text => text.replace(GUID_MENTION, (m, id) => users.has(id.toLowerCase()) || users.has(id) ? '@' + (users.get(id) || users.get(id.toLowerCase())).name : m);
+
+  function fillBody(body, text) {
+    body.replaceChildren();
+    let last = 0;
+    for (const m of text.matchAll(GUID_MENTION)) {
+      body.append(text.slice(last, m.index));
+      const u = users.get(m[1]) || users.get(m[1].toLowerCase());
+      const span = document.createElement('span');
+      span.className = 'md-mention';
+      span.textContent = u ? '@' + u.name : '@user';
+      body.append(span);
+      last = m.index + m[0].length;
+    }
+    body.append(text.slice(last)); // plain text: never inject server-provided HTML
+  }
+
+  function commentEl(c, thread) {
     const el = document.createElement('div');
     el.className = 'md-comment';
     const head = document.createElement('div');
@@ -580,17 +604,41 @@ function initComments(ctx) {
     head.append(avatarEl(c.author), name, when);
     const body = document.createElement('div');
     body.className = 'md-comment-body';
-    body.textContent = c.content; // plain text: never inject server-provided HTML
+    fillBody(body, c.content);
+    if (c.authorId && c.authorId === ownId) {
+      const grow = document.createElement('span');
+      grow.className = 'grow';
+      grow.style.flex = '1';
+      const edit = document.createElement('button');
+      edit.className = 'md-btn md-icon-btn';
+      edit.title = 'Edit comment';
+      edit.innerHTML = icon('pencil');
+      edit.addEventListener('click', () => {
+        if (el.querySelector('.md-composer')) return;
+        body.hidden = true;
+        el.appendChild(composer({
+          placeholder: 'Edit comment…', submitLabel: 'Save', initial: toEditable(c.content),
+          onCancel: () => { body.hidden = false; },
+          onSubmit: async text => {
+            const r = await updateComment(ctx.org, ctx.project, ctx.repo, ctx.prId, thread.id, c.id, text, ctx.pat);
+            c.content = r.content;
+            renderThread(thread);
+          },
+        }));
+      });
+      head.append(grow, edit);
+    }
     el.append(head, body);
     return el;
   }
 
-  function composer({ placeholder, submitLabel, onSubmit, onCancel }) {
+  function composer({ placeholder, submitLabel, onSubmit, onCancel, initial }) {
     const form = document.createElement('div');
     form.className = 'md-composer';
     const ta = document.createElement('textarea');
     ta.placeholder = placeholder;
     ta.rows = 3;
+    if (initial) ta.value = initial;
     const row = document.createElement('div');
     row.className = 'md-composer-row';
     const hint = document.createElement('span');
@@ -605,8 +653,93 @@ function initComments(ctx) {
     cancel.textContent = 'Cancel';
     row.append(hint, cancel, ok);
     form.append(ta, row);
+    // @mention autocomplete
+    const menu = document.createElement('div');
+    menu.className = 'md-mention-menu';
+    menu.hidden = true;
+    form.insertBefore(menu, row);
+    let items = [], sel = 0, token = null, searchTimer = 0, searchSeq = 0;
+    const closeMenu = () => { clearTimeout(searchTimer); searchSeq++; menu.hidden = true; menu.replaceChildren(); items = []; token = null; };
+    const renderMenu = () => {
+      menu.replaceChildren();
+      items.forEach((u, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'md-mention-item' + (i === sel ? ' active' : '');
+        b.append(avatarEl(u.name));
+        const n = document.createElement('span');
+        n.textContent = u.name;
+        b.append(n);
+        if (u.unique) { const e = document.createElement('small'); e.textContent = u.unique; b.append(e); }
+        b.addEventListener('mousedown', ev => { ev.preventDefault(); ev.stopPropagation(); pick(u); });
+        menu.appendChild(b);
+      });
+      menu.hidden = !items.length;
+    };
+    const pick = u => {
+      if (!u || !token) { closeMenu(); return; }
+      addUsers([u]);
+      const before = ta.value.slice(0, token.start), after = ta.value.slice(ta.selectionStart);
+      ta.value = before + '@' + u.name + ' ' + after;
+      const pos = before.length + u.name.length + 2;
+      ta.setSelectionRange(pos, pos);
+      closeMenu();
+      ta.focus();
+    };
+    const localMatches = q => [...users.values()].filter(u => (u.name + ' ' + u.unique).toLowerCase().includes(q)).slice(0, 8);
+    const refreshMenu = () => {
+      const upto = ta.value.slice(0, ta.selectionStart);
+      const m = /(^|\s)@([^@\n]{0,40})$/.exec(upto);
+      if (!m) { closeMenu(); return; }
+      token = { start: upto.length - m[2].length - 1, q: m[2].toLowerCase() };
+      items = localMatches(token.q); sel = 0;
+      renderMenu();
+      clearTimeout(searchTimer);
+      if (token.q.length >= 2) {
+        const q = token.q, seq = ++searchSeq;
+        searchTimer = setTimeout(async () => {
+          const found = await searchUsers(ctx.org, q, ctx.pat);
+          if (seq !== searchSeq || !token || token.q !== q) return;
+          addUsers(found);
+          items = localMatches(q); sel = Math.min(sel, Math.max(0, items.length - 1));
+          renderMenu();
+        }, 250);
+      }
+    };
+    ta.addEventListener('input', refreshMenu);
+    ta.addEventListener('blur', () => setTimeout(closeMenu, 120));
+    ta.addEventListener('keydown', e => {
+      if (menu.hidden || !items.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        sel = (sel + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+        renderMenu();
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault(); e.stopImmediatePropagation(); pick(items[sel]);
+      } else if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
+    }, true);
+    // Dismiss the list on Esc or a click anywhere outside it (while the composer exists).
+    const onDocKey = e => {
+      if (!form.isConnected) { document.removeEventListener('keydown', onDocKey, true); document.removeEventListener('mousedown', onDocDown, true); return; }
+      if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); e.stopPropagation(); closeMenu(); }
+    };
+    const onDocDown = e => {
+      if (!form.isConnected) { onDocKey({}); return; }
+      if (!menu.hidden && !(e.target instanceof Node && menu.contains(e.target)) && e.target !== ta) closeMenu();
+    };
+    document.addEventListener('keydown', onDocKey, true);
+    document.addEventListener('mousedown', onDocDown, true);
+    // `@Name` -> `@<guid>` so Azure DevOps notifies the person
+    const encodeMentions = text => {
+      const byName = [...users.values()].sort((a, b) => b.name.length - a.name.length);
+      for (const u of byName) {
+        const esc = u.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        text = text.replace(new RegExp(`(^|[^\\w<])@${esc}(?![\\w])`, 'g'), (m, pre) => `${pre}@<${u.id}>`);
+      }
+      return text;
+    };
     const submit = async () => {
-      const text = ta.value.trim();
+      const text = encodeMentions(ta.value.trim());
       if (!text) return;
       ok.disabled = true;
       try { await onSubmit(text); form.remove(); }
@@ -756,7 +889,7 @@ function initComments(ctx) {
         (resolved ? anchoredResolved : anchored).add(thread._range);
       }
     }
-    thread.comments.forEach(c => card.appendChild(commentEl(c)));
+    thread.comments.forEach(c => card.appendChild(commentEl(c, thread)));
 
     if (!resolved) {
       const row = document.createElement('div');

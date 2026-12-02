@@ -1,6 +1,6 @@
 const patInput = document.getElementById('patInput');
 const saveBtn = document.getElementById('saveBtn');
-const statusEl = document.getElementById('status');
+const statusEl = document.getElementById('patStatus');
 const showPat = document.getElementById('showPat');
 const domainsInput = document.getElementById('domainsInput');
 const saveDomainsBtn = document.getElementById('saveDomainsBtn');
