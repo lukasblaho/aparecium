@@ -2,7 +2,7 @@
 
 All notable changes to Aparecium, newest first. Add each change under **Unreleased**; when a version is released, rename that section to the version and date.
 
-## Unreleased
+## 1.1.0 - 2026-12-02
 
 ### Added
 - Copy button on code blocks in the Markdown viewer (appears on hover, shows a check after copying).
