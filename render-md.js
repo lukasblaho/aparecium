@@ -71,6 +71,7 @@ let tocItems = [];
   initViewToggle();
   if (prId) initDiffView({ params, pat, baseCommitId, markdown, contentEl });
   initLineToggle();
+  initExport({ markdown, filePath });
   initThemeToggle();
   initToc(contentEl);
   initRepoTree(document.getElementById('repoFiles'), params, pat, filePath, commitId).then(() => {
@@ -991,6 +992,7 @@ async function renderMermaidBlocks(container) {
       wrapper.className = 'mermaid-diagram';
       wrapper.innerHTML = svg;
       preEl.replaceWith(wrapper);
+      attachDiagramViewer(wrapper, source);
     } catch {
       // Leave the original code block intact on render failure
     }

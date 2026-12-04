@@ -261,8 +261,39 @@
       body.show-lines .md-gutter { left: 50px; }
       body.show-lines .md-threads { left: 100px; }
     }
+    #exportMenu { position: relative; }
+    #exportMenu[hidden] { display: none; }
+    #exportList { position: absolute; right: 0; top: 100%; margin-top: 6px; min-width: 170px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px var(--shadow); display: flex; flex-direction: column; z-index: 300; }
+    #exportList[hidden] { display: none; }
+    #exportList button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 6px; color: var(--ink); font-size: 13px; cursor: pointer; }
+    #exportList button:hover { background: var(--accent-soft); color: var(--accent); }
+    @media print {
+      #toolbar, #toc, #status, #source, #diff, .md-gutter, .md-threads, .md-ln, .md-copy, .dv-expand, .md-ghost, .md-toast { display: none !important; }
+      body { background: #fff; color: #000; }
+      #page { display: block; }
+      #content { padding: 0; display: block !important; }
+      .md-block { display: block; max-width: none; margin: 0 0 6px; padding: 0; break-inside: avoid-page; }
+      .md-body { padding: 4px 0; background: none !important; box-shadow: none !important; }
+      #content pre { white-space: pre-wrap; }
+    }
     .mermaid-diagram { margin: 1em 0; overflow-x: auto; }
     .mermaid-diagram svg { max-width: 100%; height: auto; display: block; }
+    .dv-host { position: relative; }
+    .dv-expand { position: absolute; top: 8px; right: 8px; display: flex; padding: 5px; width: 28px; height: 28px; color: var(--ink2); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; opacity: 0; transition: opacity .12s; }
+    .dv-expand svg { width: 100%; height: 100%; }
+    .dv-host:hover .dv-expand, .dv-expand:focus-visible { opacity: 1; }
+    .dv-expand:hover { color: var(--accent); }
+    .dv-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+    .dv-bar { display: flex; align-items: center; gap: 6px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 13px; }
+    .dv-title { font-weight: 600; flex: 1; }
+    .dv-bar button { min-width: 30px; height: 30px; padding: 0 9px; font: inherit; color: var(--ink2); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+    .dv-bar button:hover { color: var(--accent); background: var(--hover); }
+    .dv-zoom { min-width: 46px; text-align: center; color: var(--ink2); }
+    .dv-sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
+    .dv-view { flex: 1; overflow: hidden; position: relative; cursor: grab; touch-action: none; }
+    .dv-view.dragging { cursor: grabbing; }
+    .dv-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; border-radius: 6px; box-shadow: 0 2px 12px rgba(0,0,0,.2); }
+    .dv-stage svg { display: block; max-width: none; }
     .plantuml-diagram { margin: 1em 0; overflow-x: auto; }
     .plantuml-diagram img { max-width: 100%; display: block; }
   </style>
@@ -281,6 +312,7 @@
       <span class="pill done" id="doneCount" hidden><span></span></span>
       <div id="viewToggle"><button class="on" data-view="rendered">Rendered</button><button data-view="source">Source</button><button data-view="diff" id="diffTab" hidden>Diff</button></div>
       <div id="themeToggle" class="theme-sw" role="group" aria-label="Theme"><button data-theme="light" title="Light theme"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-2.93 1.41-1.41m11.32-11.32 1.41-1.41M2 12h2m16 0h2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41"/></svg></button><button data-theme="dark" title="Dark theme"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button></div>
+      <div id="exportMenu" hidden><button id="exportBtn" class="ln-toggle" title="Download rendered file"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Download</span></button><div id="exportList" hidden><button data-fmt="md">Markdown (.md)</button><button data-fmt="pdf">PDF (print)</button><button data-fmt="png">Image (.png)</button></div></div>
       <a id="sourceLink" href="#" target="_blank">View source ↗</a>
     </div>
   </div>
@@ -295,11 +327,13 @@
   <script src="lib/marked.min.js"></script>
   <script src="lib/pako.min.js"></script>
   <script src="lib/mermaid.min.js"></script>
+  <script src="diagram-viewer.js"></script>
   <script src="github-fetch.js"></script>
   <script src="azure-fetch.js"></script>
   <script src="repo-tree.js"></script>
   <script src="azure-comments.js"></script>
   <script src="diff-view.js"></script>
+  <script src="export-md.js"></script>
   <script src="render-md.js"></script>
 </body>
 </html>
