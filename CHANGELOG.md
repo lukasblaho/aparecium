@@ -2,6 +2,12 @@
 
 All notable changes to Aparecium, newest first. Add each change under **Unreleased**; when a version is released, rename that section to the version and date.
 
+## 1.2.0 - 2026-12-04
+
+### Added
+- Download menu in the Markdown viewer: save the rendered file as Markdown, PDF (via the browser's print dialog, with a print stylesheet) or PNG.
+- Expand button on Mermaid and PlantUML diagrams in Markdown: full-screen viewer with zoom and pan.
+
 ## 1.1.0 - 2026-12-02
 
 ### Added
