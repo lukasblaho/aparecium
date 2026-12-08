@@ -12,6 +12,7 @@ async function fetchAzureFile(params, pat) {
   const filePath = params.get('path');
   const prId = params.get('prId');
   const branch = params.get('branch'); // explicit branch from URL version param
+  const commit = params.get('commit'); // single commit (opened from a commit page)
 
   const headers = pat ? { 'Authorization': 'Basic ' + btoa(':' + pat) } : {};
   const base = `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}`;
@@ -37,6 +38,14 @@ async function fetchAzureFile(params, pat) {
     } else if (refName) {
       versionParam = `&versionDescriptor.version=${encodeURIComponent(refName)}&versionDescriptor.versionType=branch`;
     }
+  } else if (commit) {
+    // Show the file at this commit and diff it against the commit's first parent.
+    commitId = commit;
+    versionParam = `&versionDescriptor.version=${encodeURIComponent(commit)}&versionDescriptor.versionType=commit`;
+    try {
+      const cResp = await fetch(`${base}/_apis/git/repositories/${encodeURIComponent(repo)}/commits/${encodeURIComponent(commit)}?api-version=7.1`, { headers });
+      if (cResp.ok) baseCommitId = (await cResp.json()).parents?.[0] ?? null;
+    } catch { /* no diff then */ }
   } else if (branch) {
     versionParam = `&versionDescriptor.version=${encodeURIComponent(branch)}&versionDescriptor.versionType=branch`;
   }

@@ -19,6 +19,7 @@ let tocItems = [];
   const filePath = params.get('path');
   const prId = params.get('prId');
   const branch = params.get('branch');
+  const commit = params.get('commit');
 
   const statusEl = document.getElementById('status');
   const contentEl = document.getElementById('content');
@@ -28,12 +29,12 @@ let tocItems = [];
   const org = params.get('org');
   const project = params.get('project');
   const repo = params.get('repo');
-  const branchParam = branch ? `&version=GB${encodeURIComponent(branch)}` : '';
+  const branchParam = commit ? `&version=GC${encodeURIComponent(commit)}` : branch ? `&version=GB${encodeURIComponent(branch)}` : '';
   const isGitHub = isGitHubParams(params);
   const sourceUrl = isGitHub
     ? githubSourceUrl(params)
     : `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_git/${encodeURIComponent(repo)}?path=${encodeURIComponent(filePath)}${branchParam}`;
-  const label = prId ? `PR #${prId}` : branch ? `Branch: ${branch}` : null;
+  const label = prId ? `PR #${prId}` : commit ? `Commit ${commit.slice(0, 8)}` : branch ? `Branch: ${branch}` : null;
   const chipEl = document.getElementById('chip');
   if (label) { chipEl.innerHTML = (prId ? icon('git-pull-request') : '') + escapeHtml(label); chipEl.hidden = false; }
   document.getElementById('logo').innerHTML = icon('message-square-text');
@@ -63,13 +64,13 @@ let tocItems = [];
   contentEl.style.display = '';
   renderBlocks(contentEl, markdown);
 
-  rewriteLinks(contentEl, org, project, repo, filePath, prId, branch);
+  rewriteLinks(contentEl, org, project, repo, filePath, prId, branch, commit);
   await renderMermaidBlocks(contentEl);
   renderPlantUMLBlocks(contentEl);
   addCopyButtons(contentEl);
   document.getElementById('source').textContent = markdown;
   initViewToggle();
-  if (prId) initDiffView({ params, pat, baseCommitId, markdown, contentEl });
+  if (prId || commit) initDiffView({ params, pat, baseCommitId, markdown, contentEl });
   initLineToggle();
   initExport({ markdown, filePath });
   initThemeToggle();
@@ -1089,7 +1090,7 @@ function resolveRepoPath(currentFilePath, href) {
   return resolved.join('/');
 }
 
-function rewriteLinks(container, org, project, repo, filePath, prId, branch) {
+function rewriteLinks(container, org, project, repo, filePath, prId, branch, commit) {
   const ghParams = new URLSearchParams(location.search);
   const isGitHub = isGitHubParams(ghParams);
   const RENDER_EXTS = new Set(['md', 'puml', 'plantuml', 'yaml', 'yml', 'json', 'mmd', 'mermaid']);
@@ -1110,7 +1111,7 @@ function rewriteLinks(container, org, project, repo, filePath, prId, branch) {
     const ext = resolvedPath.split('.').pop().toLowerCase();
 
     const prParam = prId ? `&prId=${encodeURIComponent(prId)}` : '';
-    const branchParam = (!prId && branch) ? `&branch=${encodeURIComponent(branch)}` : '';
+    const branchParam = prId ? '' : commit ? `&commit=${encodeURIComponent(commit)}` : branch ? `&branch=${encodeURIComponent(branch)}` : '';
 
     if (isGitHub && RENDER_EXTS.has(ext)) {
       const renderPage = ext === 'md' ? 'render-md.html'
@@ -1136,7 +1137,7 @@ function rewriteLinks(container, org, project, repo, filePath, prId, branch) {
       link.target = '_self';
     } else {
       // Any other relative link → point to Azure DevOps file view in same tab
-      const adoBranchParam = (!prId && branch) ? `&version=GB${encodeURIComponent(branch)}` : '';
+      const adoBranchParam = prId ? '' : commit ? `&version=GC${encodeURIComponent(commit)}` : branch ? `&version=GB${encodeURIComponent(branch)}` : '';
       link.href =
         `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}` +
         `/_git/${encodeURIComponent(repo)}?path=${encodeURIComponent(resolvedPath)}${adoBranchParam}` +

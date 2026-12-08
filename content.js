@@ -193,7 +193,7 @@ function hideIcon() {
 // Best-effort fetch of the raw file content (same-origin, relies on the
 // user's existing ADO session cookies) purely to sniff the diagram subtype.
 // Failures are swallowed — the icon still works without a subtype badge.
-async function fetchFileTextForSniffing(org, project, repo, filePath, prId, branch) {
+async function fetchFileTextForSniffing(org, project, repo, filePath, prId, branch, commit) {
   const base = `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}`;
   try {
     let versionParam = '';
@@ -206,6 +206,8 @@ async function fetchFileTextForSniffing(org, project, repo, filePath, prId, bran
           versionParam = `&versionDescriptor.version=${encodeURIComponent(refName)}&versionDescriptor.versionType=branch`;
         }
       }
+    } else if (commit) {
+      versionParam = `&versionDescriptor.version=${encodeURIComponent(commit)}&versionDescriptor.versionType=commit`;
     } else if (branch) {
       versionParam = `&versionDescriptor.version=${encodeURIComponent(branch)}&versionDescriptor.versionType=branch`;
     }
@@ -272,7 +274,7 @@ async function handleFileViewInner() {
   //   Regular: https://dev.azure.com/{org}/{project}/_git/{repo}?path=...
   //   PR:      https://dev.azure.com/{org}/{project}/_git/{repo}/pullrequest/{prId}?_a=files&path=...
   const match = url.match(
-    /https:\/\/dev\.azure\.com\/([^/]+)\/([^/?#]+)\/_git\/([^/?#]+?)(?:\/pullrequest\/(\d+))?(?:\/|\?|$)/
+    /https:\/\/dev\.azure\.com\/([^/]+)\/([^/?#]+)\/_git\/([^/?#]+?)(?:\/pullrequest\/(\d+)|\/commit\/([0-9a-f]{7,40}))?(?:\/|\?|$)/i
   );
   if (!match) {
     hideIcon();
@@ -284,6 +286,7 @@ async function handleFileViewInner() {
   const project = decodeURIComponent(match[2]);
   const repo = decodeURIComponent(match[3]);
   const prId = match[4] || null; // present only on PR pages
+  const commit = match[5] || null; // present only on commit pages
 
   let renderUrl =
     chrome.runtime.getURL(KIND_PAGE[kind]) +
@@ -292,15 +295,20 @@ async function handleFileViewInner() {
 
   if (prId) {
     renderUrl += `&prId=${encodeURIComponent(prId)}`;
+  } else if (commit) {
+    renderUrl += `&commit=${encodeURIComponent(commit)}`;
   }
 
   // Azure DevOps encodes the branch as "GB<branchname>" in the `version` param
-  // e.g. version=GBfeature/my-branch
+  // (e.g. version=GBfeature/my-branch); commit pages instead carry it as
+  // refName=refs/heads/<branch>.
   const versionParam = urlParams.get('version');
+  const refName = urlParams.get('refName');
   let branch = null;
-  if (!prId && versionParam && versionParam.startsWith('GB')) {
-    branch = versionParam.slice(2); // strip "GB" prefix
-    renderUrl += `&branch=${encodeURIComponent(branch)}`;
+  if (!prId) {
+    if (versionParam && versionParam.startsWith('GB')) branch = versionParam.slice(2);
+    else if (refName && refName.startsWith('refs/heads/')) branch = refName.slice('refs/heads/'.length);
+    if (branch) renderUrl += `&branch=${encodeURIComponent(branch)}`;
   }
 
   // Show the base icon immediately; diagram subtype (if any) is added once sniffed.
@@ -308,7 +316,7 @@ async function handleFileViewInner() {
 
   if (kind === 'mermaid' || kind === 'plantuml') {
     const myToken = ++detectToken;
-    const text = await fetchFileTextForSniffing(org, project, repo, filePath, prId, branch);
+    const text = await fetchFileTextForSniffing(org, project, repo, filePath, prId, branch, commit);
     if (myToken !== detectToken || !text) return; // stale or unavailable
     const subtype = kind === 'mermaid' ? detectMermaidSubtype(text) : detectPlantUMLSubtype(text);
     if (subtype) paintIcon(kind, subtype);

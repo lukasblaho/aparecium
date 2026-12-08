@@ -106,7 +106,7 @@ function initDiffView({ params, pat, baseCommitId, markdown, contentEl }) {
     .then(b => { base = b; return diffLines(b ?? '', markdown); })
     .catch(err => { loading = null; throw err; });
   const baseNote = () => base === null
-    ? '<div class="d-note">File not found on the base side — new or renamed in this PR.</div>' : '';
+    ? '<div class="d-note">File not found on the base side — new or renamed in this change.</div>' : '';
 
   tab.addEventListener('click', async () => {
     if (el.dataset.ready) return;

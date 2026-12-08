@@ -26,6 +26,7 @@ function repoTreeRenderUrl(params, path) {
   let q = `?org=${encodeURIComponent(params.get('org'))}&project=${encodeURIComponent(params.get('project'))}` +
     `&repo=${encodeURIComponent(params.get('repo'))}&path=${encodeURIComponent(path)}`;
   if (params.get('prId')) q += `&prId=${encodeURIComponent(params.get('prId'))}`;
+  else if (params.get('commit')) q += `&commit=${encodeURIComponent(params.get('commit'))}`;
   else if (params.get('branch')) q += `&branch=${encodeURIComponent(params.get('branch'))}`;
   return page + q;
 }
@@ -66,7 +67,7 @@ async function fetchGitHubPaths(params, commitId) {
 // Cached per repo + ref so navigating between files doesn't refetch the listing.
 async function loadRepoFiles(params, pat, commitId) {
   const key = 'repoTree:' + [params.get('provider'), params.get('org'), params.get('project'), params.get('repo'),
-    params.get('prId') || params.get('branch') || 'HEAD'].join('|');
+    params.get('prId') || params.get('commit') || params.get('branch') || 'HEAD'].join('|');
   try { const c = sessionStorage.getItem(key); if (c) return JSON.parse(c); } catch {}
   let res = await fetchRepoFilePaths(params, pat, commitId);
   if (Array.isArray(res)) res = { paths: res, truncated: false };
