@@ -2,6 +2,12 @@
 
 All notable changes to Aparecium, newest first. Add each change under **Unreleased**; when a version is released, rename that section to the version and date.
 
+## 1.2.1 - 2026-12-08
+
+### Fixed
+- Files opened from an Azure DevOps commit page (e.g. from a PR's Commits tab) returned 404 because the branch was ignored; the viewer now loads the file at that commit.
+- Markdown viewer shows Diff and Changes for a single commit, compared against its parent.
+
 ## 1.2.0 - 2026-12-04
 
 ### Added
