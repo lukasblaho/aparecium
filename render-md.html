@@ -219,7 +219,12 @@
     .md-mention-item.active, .md-mention-item:hover { background: var(--accent-soft); }
     .md-comment-head .md-icon-btn { opacity: 0; }
     .md-comment:hover .md-comment-head .md-icon-btn, .md-comment-head .md-icon-btn:focus { opacity: 1; }
-    .md-comment-body { padding-left: 34px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+    .md-comment-body { padding-left: 34px; font-size: 14px; word-break: break-word; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .md-comment-body[hidden] { display: none; }
+    .md-comment-body h1, .md-comment-body h2, .md-comment-body h3, .md-comment-body h4, .md-comment-body h5, .md-comment-body h6 { font-size: 15px; font-weight: 700; margin: 0; padding: 0; border: 0; }
+    .md-comment-body p, .md-comment-body ul, .md-comment-body ol, .md-comment-body blockquote, .md-comment-body pre, .md-comment-body table { margin: 0; }
+    .md-comment-body table { font-size: 13px; }
+    .md-comment-body .mermaid-diagram { margin: 0; }
     .md-btn { font: inherit; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
     .md-btn.small { font-size: 12px; padding: 4px 10px; border-radius: 8px; }
     .md-btn.ghost { color: var(--ink2); }

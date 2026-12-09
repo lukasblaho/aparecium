@@ -260,7 +260,19 @@ async function handleFileViewInner() {
   const urlParams = new URLSearchParams(window.location.search);
   const filePath = urlParams.get('path');
   if (!filePath) {
-    hideIcon();
+    // PR overview (or any PR tab without a selected file): offer the PR's
+    // renderable files instead.
+    const prMatch = url.match(
+      /https:\/\/dev\.azure\.com\/([^/]+)\/([^/?#]+)\/_git\/([^/?#]+?)\/pullrequest\/(\d+)(?:\/|\?|#|$)/i
+    );
+    if (prMatch) {
+      await handleAzurePrOverview(
+        decodeURIComponent(prMatch[1]), decodeURIComponent(prMatch[2]),
+        decodeURIComponent(prMatch[3]), prMatch[4]
+      );
+    } else {
+      hideIcon();
+    }
     return;
   }
 
@@ -320,6 +332,51 @@ async function handleFileViewInner() {
     if (myToken !== detectToken || !text) return; // stale or unavailable
     const subtype = kind === 'mermaid' ? detectMermaidSubtype(text) : detectPlantUMLSubtype(text);
     if (subtype) paintIcon(kind, subtype);
+  }
+}
+
+// Lists the PR's non-deleted files in its latest iteration (same-origin,
+// relies on the user's ADO session). Returns [] on any failure.
+async function fetchAzurePrFiles(org, project, repo, prId) {
+  const base = `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}` +
+    `/_apis/git/repositories/${encodeURIComponent(repo)}/pullRequests/${encodeURIComponent(prId)}`;
+  try {
+    const itResp = await fetch(`${base}/iterations?api-version=7.1`, { credentials: 'same-origin' });
+    if (!itResp.ok) return [];
+    const iterations = (await itResp.json()).value || [];
+    const last = iterations[iterations.length - 1]?.id;
+    if (!last) return [];
+    const chResp = await fetch(`${base}/iterations/${last}/changes?$top=2000&api-version=7.1`, { credentials: 'same-origin' });
+    if (!chResp.ok) return [];
+    const entries = (await chResp.json()).changeEntries || [];
+    return entries
+      .filter(e => e.item && !e.item.isFolder && e.item.path && !/delete/i.test(String(e.changeType)))
+      .map(e => e.item.path);
+  } catch {
+    return [];
+  }
+}
+
+// PR overview: show the floating icon when the PR contains supported files.
+// Clicking opens the first one; the viewer's file tree lists the rest.
+async function handleAzurePrOverview(org, project, repo, prId) {
+  hideIcon();
+  const myToken = detectToken;
+  const paths = await fetchAzurePrFiles(org, project, repo, prId);
+  if (myToken !== detectToken) return; // navigated away meanwhile
+  const files = paths
+    .map(p => ({ p, kind: EXT_KIND[p.split('.').pop().toLowerCase()] }))
+    .filter(f => f.kind);
+  if (!files.length) return;
+  const { p, kind } = files[0];
+  const renderUrl =
+    chrome.runtime.getURL(KIND_PAGE[kind]) +
+    `?org=${encodeURIComponent(org)}&project=${encodeURIComponent(project)}` +
+    `&repo=${encodeURIComponent(repo)}&path=${encodeURIComponent(p)}&prId=${encodeURIComponent(prId)}`;
+  showIcon(renderUrl, kind, null);
+  if (files.length > 1) {
+    iconShadow.querySelector('.btn').title =
+      `${files.length} renderable files in this PR — click to open ${p.split('/').pop()}`;
   }
 }
 

@@ -576,19 +576,54 @@ function initComments(ctx) {
   // Stored `@<guid>` -> editable `@Name`
   const toEditable = text => text.replace(GUID_MENTION, (m, id) => users.has(id.toLowerCase()) || users.has(id) ? '@' + (users.get(id) || users.get(id.toLowerCase())).name : m);
 
+  // Comments are untrusted: render Markdown, then strip everything outside a small allowlist.
+  const SAFE_TAGS = new Set(['A', 'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'DEL', 'S', 'CODE', 'PRE', 'BLOCKQUOTE', 'UL', 'OL', 'LI',
+    'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'IMG', 'INPUT']);
+  const SAFE_URL = /^(https?:|mailto:)/i;
+  function sanitizeInto(root) {
+    for (const el of [...root.querySelectorAll('*')]) {
+      if (!el.isConnected) continue;
+      if (!SAFE_TAGS.has(el.tagName)) { el.replaceWith(document.createTextNode(el.outerHTML)); continue; }
+      const keep = {};
+      if (el.tagName === 'A') { const h = el.getAttribute('href') || ''; if (SAFE_URL.test(h)) keep.href = h; }
+      else if (el.tagName === 'IMG') { const u = el.getAttribute('src') || ''; if (/^https?:/i.test(u)) { keep.src = u; keep.alt = el.getAttribute('alt') || ''; } else { el.replaceWith(document.createTextNode(el.getAttribute('alt') || '')); continue; } }
+      else if (el.tagName === 'CODE') { const c = (el.getAttribute('class') || '').match(/\blanguage-[\w-]+/); if (c) keep.class = c[0]; }
+      else if (el.tagName === 'INPUT') { if (el.type !== 'checkbox') { el.remove(); continue; } keep.type = 'checkbox'; keep.disabled = ''; if (el.checked) keep.checked = ''; }
+      for (const n of [...el.getAttributeNames()]) el.removeAttribute(n);
+      for (const [k, v] of Object.entries(keep)) el.setAttribute(k, v);
+      if (el.tagName === 'A') { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+    }
+  }
+
   function fillBody(body, text) {
     body.replaceChildren();
-    let last = 0;
-    for (const m of text.matchAll(GUID_MENTION)) {
-      body.append(text.slice(last, m.index));
-      const u = users.get(m[1]) || users.get(m[1].toLowerCase());
-      const span = document.createElement('span');
-      span.className = 'md-mention';
-      span.textContent = u ? '@' + u.name : '@user';
-      body.append(span);
-      last = m.index + m[0].length;
+    const mentions = [];
+    // Swap `@<guid>` for a placeholder first: Markdown would read it as an HTML tag.
+    const src = text.replace(GUID_MENTION, (m, id) => { mentions.push(id); return `\uE000${mentions.length - 1}\uE001`; });
+    const tpl = document.createElement('template');
+    tpl.innerHTML = marked.parse(src, { gfm: true, breaks: true, async: false });
+    sanitizeInto(tpl.content);
+    const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    for (let n; (n = walker.nextNode());) if (n.nodeValue.includes('\uE000')) texts.push(n);
+    for (const n of texts) {
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      for (const m of n.nodeValue.matchAll(/\uE000(\d+)\uE001/g)) {
+        frag.append(n.nodeValue.slice(last, m.index));
+        const id = mentions[Number(m[1])];
+        const u = users.get(id) || users.get(id.toLowerCase());
+        const span = document.createElement('span');
+        span.className = 'md-mention';
+        span.textContent = u ? '@' + u.name : '@user';
+        frag.append(span);
+        last = m.index + m[0].length;
+      }
+      frag.append(n.nodeValue.slice(last));
+      n.replaceWith(frag);
     }
-    body.append(text.slice(last)); // plain text: never inject server-provided HTML
+    body.append(tpl.content);
+    renderMermaidBlocks(body).then(() => { renderPlantUMLBlocks(body); addCopyButtons(body); });
   }
 
   function commentEl(c, thread) {
@@ -976,17 +1011,17 @@ function initComments(ctx) {
 }
 
 // Finds all ```mermaid code blocks in the rendered HTML and replaces them with SVG.
+let mermaidIdx = 0;
 async function renderMermaidBlocks(container) {
   const blocks = container.querySelectorAll('pre > code.language-mermaid');
   if (!blocks.length) return;
 
   mermaid.initialize({ startOnLoad: false, theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'default' });
 
-  let idx = 0;
   for (const codeEl of blocks) {
     const source = codeEl.textContent;
     const preEl = codeEl.parentElement;
-    const id = `mermaid-block-${idx++}`;
+    const id = `mermaid-block-${mermaidIdx++}`;
     try {
       const { svg } = await mermaid.render(id, source);
       const wrapper = document.createElement('div');
